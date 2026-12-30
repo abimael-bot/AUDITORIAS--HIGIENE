@@ -743,8 +743,24 @@ function seed(){return INITIAL.map(a=>JSON.parse(JSON.stringify(a)));}
 /* ============ STORE ============ */
 const KEY='mm_audit_higiene_v4';
 let DB; DB=load();
-function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r);}catch(e){}const s=seed();save(s);return s;}
-function save(d){DB=d;try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){toast('⚠ Almacenamiento lleno (fotos)');}}
+function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r).map(conFotosBase);}catch(e){}const s=seed();save(s);return s;}
+/* El navegador da ~5 MB. Se guarda la versión ligera: las fotos que ya están en la nube van como su id y las que vienen
+   incluidas en la página (INITIAL) no se repiten. Si aun así no cabe, la app sigue funcionando con los datos de la nube. */
+var almacenLleno=false;
+function fotosBase(aid,id){const b=INITIAL.find(x=>x.id===aid);const r=b&&b.resultados[id];return r&&r.fotos&&r.fotos.length?r.fotos:null;}
+function conFotosBase(a){for(const id in (a.resultados||{})){const r=a.resultados[id];if(r.fotosBase){r.fotos=(fotosBase(a.id,id)||[]).slice();delete r.fotosBase;}}return a;}
+function ligera(a){
+ const res={};
+ for(const id in (a.resultados||{})){
+   const r=a.resultados[id]; if(!Array.isArray(r.fotos)||!r.fotos.length){res[id]=r;continue;}
+   const b=fotosBase(a.id,id), ids=r.fotoCloudIds||[];
+   if(b&&b.length===r.fotos.length&&b.every((v,i)=>v===r.fotos[i])){res[id]={...r,fotos:[],fotosBase:true};continue;}
+   res[id]={...r,fotos:r.fotos.map((v,i)=>ids[i]||v)};
+ }
+ return {...a,resultados:res};
+}
+function save(d){DB=d;try{localStorage.setItem(KEY,JSON.stringify(d.map(ligera)));almacenLleno=false;return true;}
+ catch(e){if(!almacenLleno)toast('Este navegador no tiene espacio: se muestran los datos de la nube');almacenLleno=true;return false;}}
 
 /* ============ NUBE (Google Sheets) ============ */
 const CLOUD='https://script.google.com/macros/s/AKfycbyWuPNcW5ke2dv9oBmU1Fv5IjP2blQC9CUNXps9FPlFK9VZq-RLzAZ7ljIVBGiIhL8s/exec';
@@ -755,10 +771,10 @@ function liteAudit(a){
    const r=a.resultados[id];
    // fotos que vamos a mandar a la nube: si es foto local (base64) usamos su id de Drive ya subido;
    // si ya es una referencia de nube (viene de otro dispositivo) la dejamos igual.
-   const fotos=(r.fotos||[]).map((v,i)=>{
+   const fotos=!Array.isArray(r.fotos)?(r.fotos||[]):r.fotos.map((v,i)=>{
      if(typeof v==='string'&&v.indexOf('data:')===0) return (r.fotoCloudIds&&r.fotoCloudIds[i])?r.fotoCloudIds[i]:null;
      return v;
-   }).filter(Boolean);
+   }).filter(v=>v);
    res[id]={estado:r.estado,coment:r.coment||'',estatus:r.estatus||'abierto',fotos};
  }
  return {id:a.id,sucursal:a.sucursal,fecha:a.fecha,tipo:a.tipo||'general',evaluador:a.evaluador||'',encargado:a.encargado||'',cumplimiento:s.pct,hallazgos:s.findings.length,criticos:s.critOpen,resultados:res};
@@ -1515,7 +1531,7 @@ document.getElementById('saveBtn').addEventListener('click',()=>{
 function postSave(auditId,suc){
  const modal=document.getElementById('modal');
  modal.innerHTML=`<div class="postsave"><div class="ico">✅</div><h2>Auditoría guardada</h2>
-   <p>Se guardó en el dashboard de <b>${suc}</b>. ¿Quieres generar el reporte para enviarlo a la sucursal?</p>
+   <p>Se guardó en el dashboard de <b>${suc}</b>. ¿Quieres generar el reporte para enviarlo a la sucursal?</p>${almacenLleno?'<p><b>⚠ Este navegador no tiene espacio para guardar una copia. No cierres la página hasta que termine de subir (1 o 2 minutos).</b></p>':''}
    <div class="row"><button class="btn primary" id="ps-report">📄 Generar reporte</button><button class="btn" id="ps-dash">Ir al dashboard</button></div></div>`;
  document.getElementById('overlay').classList.add('show');
  modal.querySelector('#ps-dash').onclick=()=>{closeOverlay();switchView('dash');renderDash();};
@@ -1670,7 +1686,7 @@ async function downloadExecutiveReport(){
 }
 document.getElementById('ejeDownloadBtn').addEventListener('click',()=>downloadExecutiveReport());
 document.getElementById('syncBtn').addEventListener('click',()=>{toast('Actualizando…');syncCloud().then(ok=>{renderDash();toast(ok?'Actualizado desde la nube ✓':'Sin conexión a la nube');});});
-let toastT;function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2400);}
+var toastT;function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2400);}
 document.getElementById('themeBtn').addEventListener('click',()=>{const cur=document.documentElement.getAttribute('data-theme');const isDark=cur?cur==='dark':matchMedia('(prefers-color-scheme:dark)').matches;document.documentElement.setAttribute('data-theme',isDark?'light':'dark');renderDash();if(document.getElementById('view-nueva').classList.contains('active'))recalc();});
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(document.getElementById('view-dash').classList.contains('active'))renderDash();},200);});
 
