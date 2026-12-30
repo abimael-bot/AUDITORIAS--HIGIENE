@@ -117,6 +117,30 @@
   .kpi .sub{font-size:12px;color:var(--ink-3);margin-top:3px}
   .kpi .val.txt{font-size:22px}
 
+  /* calendario de auditorías */
+  .calhead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:14px}
+  .calhead select{max-width:220px}
+  .calsum{display:flex;flex-wrap:wrap;gap:8px}
+  .cst{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:20px}
+  .cst.ok{background:var(--good-soft);color:var(--good)}.cst.pend{background:var(--warn-soft);color:var(--warn)}
+  .cst.no{background:var(--crit-soft);color:var(--crit)}.cst.prog{background:var(--surface-3);color:var(--ink-2)}
+  .calgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .caldow{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);font-weight:700;padding:0 4px}
+  .calday{border:1px solid var(--line);border-radius:10px;padding:8px;min-height:96px;min-width:0;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+  .calday.hoy{border:2px solid var(--accent)}.calday.ofi{background:var(--surface-2)}.calday.fuera{border:none;background:none;min-height:0}
+  .calday .num{font-weight:700;font-size:13px;color:var(--ink-2)}.calday .num .dn{display:none}
+  .calday .of{font-size:12px;font-style:italic;color:var(--ink-3)}
+  .slot{font:inherit;text-align:left;width:100%;border:1px solid transparent;border-left-width:4px;border-radius:8px;padding:6px 8px;cursor:pointer;color:var(--ink);display:grid;gap:2px;overflow-wrap:anywhere}
+  .slot:hover{filter:brightness(.97)}.slot:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .slot b{font-size:13px}.slot span{font-size:12px;color:var(--ink-2)}.slot .es{font-weight:700}
+  .slot.ok{background:var(--good-soft);border-left-color:var(--good)}.slot.ok .es{color:var(--good)}
+  .slot.pend{background:var(--warn-soft);border-left-color:var(--warn)}.slot.pend .es{color:var(--warn)}
+  .slot.no{background:var(--crit-soft);border-left-color:var(--crit)}.slot.no .es{color:var(--crit)}
+  .slot.prog{background:var(--surface-2);border-left-color:var(--na)}
+  .calper{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:18px}
+  .calper .pp{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:5px}
+  .calnote{font-size:12.5px;color:var(--ink-3);margin:14px 0 0;line-height:1.5}
+  @media (max-width:760px){.caldow,.calday.fuera{display:none}.calgrid{grid-template-columns:1fr}.calday{min-height:0}.calday .num .dn{display:inline}}
   /* subtabs */
   .subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
   .subtabs button{font:inherit;font-weight:600;font-size:13.5px;color:var(--ink-3);background:none;border:none;padding:9px 14px;
@@ -411,6 +435,7 @@
 
     <div class="subtabs" role="tablist">
       <button role="tab" aria-selected="true" data-panel="global">Resumen global</button>
+      <button role="tab" aria-selected="false" data-panel="cal">📅 Calendario</button>
       <button role="tab" aria-selected="false" data-panel="rubro">Por rubro</button>
       <button role="tab" aria-selected="false" data-panel="plan">Plan de acción</button>
       <button role="tab" aria-selected="false" data-panel="ejecutivo">Reporte Ejecutivo</button>
@@ -439,6 +464,14 @@
       <div class="card">
         <div class="hd"><h2>Hallazgos recurrentes</h2><span class="note">todas las visitas</span></div>
         <div class="bd" id="recList"></div>
+      </div>
+    </div>
+
+    <!-- PANEL CALENDARIO -->
+    <div class="panel" id="panel-cal">
+      <div class="card">
+        <div class="hd"><h2>Calendario de auditorías</h2><span class="note">se marca solo al guardar cada auditoría</span></div>
+        <div class="bd" id="calBox"></div>
       </div>
     </div>
 
@@ -879,7 +912,8 @@ function latestBySuc(){const m={};DBV().forEach(a=>{if(!m[a.sucursal]||a.fecha>m
 function prevOf(a){return DB.filter(x=>x.sucursal===a.sucursal&&grpOf(x.tipo)===grpOf(a.tipo)&&x.fecha<a.fecha).sort((p,q)=>q.fecha.localeCompare(p.fecha))[0];}
 const fmt=d=>{if(!d)return'—';const p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0].slice(2);};
 const fmtLong=d=>{if(!d)return'—';const p=d.split('-');const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return p[2]+' '+M[+p[1]-1]+' '+p[0];};
-const todayISO=()=>new Date().toISOString().slice(0,10);
+const isoLocal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const todayISO=()=>isoLocal(new Date()); // fecha local: con UTC, después de las 6 pm salía el día siguiente
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
 
 /* ============ FILTER STATE ============ */
@@ -951,6 +985,8 @@ function renderDash(){
  renderRecurrentes();
  // ---- RUBRO BARS ----
  renderRubroBars(rubroAvg);
+ // ---- CALENDARIO ----
+ renderCal();
  // ---- PLAN ----
  renderPlan(scored);
  // ---- EJECUTIVO ----
@@ -1043,6 +1079,95 @@ function renderRubroBars(rubroAvg){
      <div class="track"><div class="meta-mark" style="left:${META}%"></div><div class="fill bg-${cls}" style="width:${w}%"></div></div>
      <div class="rpct c-${cls}">${w}%</div></div>`;
  }).join(''):'<div class="empty">Sin datos.</div>';
+}
+
+/* ============ CALENDARIO DE AUDITORÍAS ============
+   Para agregar un mes: copiar el bloque y cambiar las visitas. v = {día: [[sucursal, persona], ...]} */
+const CAL_PERSONAS={
+ Angie:{nombre:'Angie',re:/\bang(ie|y|elica|eles)\b/},
+ Marlen:{nombre:'Marlen',re:/\bmarl[ei]n[ei]?\b/},
+ Alberto:{nombre:'Alberto Alvarado',re:/\balbert(o)?\b/}
+};
+const CALENDARIOS={
+ '2027-01':{titulo:'Enero 2027',oficina:[5,12,19,26],v:{
+  4:[['Polanco','Angie']],
+  6:[['Insurgentes','Angie'],['Santa Fe','Alberto']],
+  7:[['Condesa','Marlen'],['Colima','Alberto']],
+  8:[['San Miguel','Angie'],['Liverpool','Alberto']],
+  11:[['Santa Fe','Marlen'],['Polanco','Alberto']],
+  13:[['Roma','Angie'],['Condesa','Alberto']],
+  14:[['Liverpool','Angie'],['Santa Fe','Alberto']],
+  15:[['Colima','Marlen'],['Insurgentes','Alberto']],
+  18:[['San Miguel','Angie'],['Condesa','Marlen']],
+  20:[['Santa Fe','Marlen'],['Colima','Alberto']],
+  21:[['Insurgentes','Angie'],['Condesa','Alberto']],
+  22:[['Polanco','Angie'],['Roma','Alberto']],
+  25:[['Liverpool','Angie'],['Colima','Alberto']],
+  27:[['Roma','Angie'],['Condesa','Alberto']],
+  28:[['Santa Fe','Alberto']],
+  29:[['Colima','Marlen'],['San Miguel','Alberto']]}}
+};
+const CAL_EST={ok:{ic:'✓',lab:'Realizada',pl:'realizadas'},pend:{ic:'⏳',lab:'Pendiente',pl:'pendientes'},no:{ic:'✕',lab:'No realizada',pl:'no realizadas'},prog:{ic:'•',lab:'Programada',pl:'programadas'}};
+const calNorm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const calEsc=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const calDias=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
+const calLunes=f=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return isoLocal(d);};
+/* Empata cada visita con una auditoría guardada (una auditoría cuenta para una sola visita):
+   1) misma sucursal, persona y día; 2) misma sucursal y persona, adelantada en la misma semana o atrasada hasta antes de su siguiente visita;
+   3) misma sucursal y día, hecha por alguien más. Sin auditoría: pendiente hasta el domingo de esa semana y después no realizada. */
+function calEstado(mes,audits,hoy){
+ const slots=[]; Object.entries(CALENDARIOS[mes].v).forEach(([d,vs])=>vs.forEach(([suc,per])=>slots.push({fecha:mes+'-'+String(d).padStart(2,'0'),suc,per,a:null})));
+ slots.sort((p,q)=>p.fecha.localeCompare(q.fecha));
+ const vistas=new Set(), libres=audits.filter(a=>{const k=a.sucursal+'|'+a.fecha+'|'+calNorm(a.evaluador);if(vistas.has(k))return false;vistas.add(k);return true;}).sort((p,q)=>p.fecha.localeCompare(q.fecha));
+ const es=(a,s)=>CAL_PERSONAS[s.per].re.test(calNorm(a.evaluador));
+ const tomar=(s,f)=>{if(s.a)return;const i=libres.findIndex(a=>a.sucursal===s.suc&&f(a));if(i>=0)s.a=libres.splice(i,1)[0];};
+ slots.forEach(s=>tomar(s,a=>es(a,s)&&a.fecha===s.fecha));
+ slots.forEach(s=>{const sig=slots.find(x=>x.suc===s.suc&&x.per===s.per&&x.fecha>s.fecha);
+   const fin=sig?calLunes(sig.fecha):'9999';
+   tomar(s,a=>es(a,s)&&a.fecha>=calLunes(s.fecha)&&(a.fecha<fin||a.fecha<=s.fecha)&&calDias(s.fecha,a.fecha)<=21);});
+ slots.forEach(s=>tomar(s,a=>a.fecha===s.fecha));
+ slots.forEach(s=>{s.est=s.a?'ok':s.fecha>hoy?'prog':calLunes(hoy)===calLunes(s.fecha)?'pend':'no';});
+ return slots;
+}
+let calMes=null, calSlots=[];
+function renderCal(){
+ const box=document.getElementById('calBox'); if(!box)return;
+ const hoy=todayISO(), meses=Object.keys(CALENDARIOS).sort();
+ if(!calMes)calMes=meses.find(m=>m>=hoy.slice(0,7))||meses[meses.length-1];
+ const C=CALENDARIOS[calMes]; calSlots=calEstado(calMes,DB,hoy);
+ const ver=calSlots.filter(s=>fSuc==='Todas'||s.suc===fSuc);
+ const n=k=>ver.filter(s=>s.est===k).length;
+ const y=+calMes.slice(0,4), m=+calMes.slice(5), ult=new Date(y,m,0).getDate(), DN=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+ const slotHTML=s=>{const i=calSlots.indexOf(s), E=CAL_EST[s.est]; let det=E.lab, extra='';
+   if(s.a){const sc=scoreAudit(s.a);det='Realizada · '+sc.pct+'%';
+     if(s.a.fecha!==s.fecha)extra=(s.a.fecha>s.fecha?'Con atraso, el ':'Adelantada, el ')+fmt(s.a.fecha);
+     if(!CAL_PERSONAS[s.per].re.test(calNorm(s.a.evaluador)))extra+=(extra?' · ':'')+'La hizo '+calEsc(s.a.evaluador||'—');
+     if(s.a.tipo==='cocina')extra+=(extra?' · ':'')+'Cocina';}
+   else if(s.fecha===hoy)det='Pendiente · toca hoy';
+   return `<button type="button" class="slot ${s.est}" data-cal="${i}" title="${s.a?'Ver el reporte':'Iniciar esta auditoría'}"><b>${s.suc}</b><span>${s.per}</span><span class="es">${E.ic} ${det}</span>${extra?`<span>${extra}</span>`:''}</button>`;};
+ let cells='', first=true;
+ for(let d=1;d<=ult;d++){
+   const dow=new Date(y,m-1,d).getDay(); if(dow===0||dow===6)continue;
+   if(first){for(let k=1;k<dow;k++)cells+='<div class="calday fuera"></div>';first=false;}
+   const f=calMes+'-'+String(d).padStart(2,'0'), of=(C.oficina||[]).includes(d), ss=ver.filter(s=>s.fecha===f);
+   cells+=`<div class="calday${of?' ofi':''}${f===hoy?' hoy':''}"><div class="num"><span class="dn">${DN[dow]} </span>${d}${f===hoy?' · hoy':''}</div>${of?'<div class="of">Oficina · juntas</div>':''}${ss.map(slotHTML).join('')}</div>`;
+ }
+ const pers=[...new Set(calSlots.map(s=>s.per))].map(p=>{const xs=ver.filter(s=>s.per===p), h=xs.filter(s=>s.est==='ok').length, no=xs.filter(s=>s.est==='no').length;
+   return xs.length?`<div><div class="pp"><b>${CAL_PERSONAS[p].nombre}</b><span>${h} de ${xs.length}${no?` · <b class="c-crit">${no} no realizada${no>1?'s':''}</b>`:''}</span></div><div class="track"><div class="fill bg-good" style="width:${h/xs.length*100}%"></div></div></div>`:'';}).join('');
+ box.innerHTML=`<div class="calhead">${meses.length>1?`<select id="calMesSel" class="fsel" aria-label="Mes">${meses.map(k=>`<option value="${k}"${k===calMes?' selected':''}>${CALENDARIOS[k].titulo}</option>`).join('')}</select>`:`<b>${C.titulo}</b>`}
+   <div class="calsum"><span class="cst ok">✓ ${n('ok')} de ${ver.length} realizadas</span>${['pend','no','prog'].map(k=>`<span class="cst ${k}">${CAL_EST[k].ic} ${n(k)} ${CAL_EST[k].pl}</span>`).join('')}</div></div>
+  <div class="calgrid">${['Lunes','Martes','Miércoles','Jueves','Viernes'].map(d=>`<div class="caldow">${d}</div>`).join('')}${cells}</div>
+  <div class="calper">${pers}</div>
+  <p class="calnote">Toca una visita sin hacer para iniciar su auditoría; toca una realizada para ver su reporte. Una visita queda pendiente hasta el domingo de su semana y después pasa a no realizada. Si se hace más tarde, cambia a realizada con atraso.</p>`;
+ const ms=document.getElementById('calMesSel'); if(ms)ms.addEventListener('change',e=>{calMes=e.target.value;renderCal();});
+ box.querySelectorAll('[data-cal]').forEach(b=>b.addEventListener('click',()=>{const s=calSlots[+b.dataset.cal];if(s.a)openReport(s.a.id);else calIniciar(s);}));
+}
+function calIniciar(s){
+ if(Object.keys(draft).length&&!confirm('Tienes una auditoría sin guardar. ¿Descartarla y empezar la de '+s.suc+'?')){switchView('nueva');return;}
+ initNueva();
+ const sel=document.getElementById('f-suc'); sel.value=s.suc; sel.dispatchEvent(new Event('change'));
+ document.getElementById('f-eval').value=CAL_PERSONAS[s.per].nombre;
+ switchView('nueva');
 }
 
 /* ---- PLAN por sucursal ---- */
@@ -1385,6 +1510,7 @@ document.getElementById('saveBtn').addEventListener('click',()=>{
    else if(d.coment||(d.fotos&&d.fotos.length))resultados[id]={estado:'cumple',coment:d.coment||'',fotos:d.fotos||[]};}
  const a={id:'a_'+suc.replace(/\s/g,'')+'_'+fecha+'_'+Date.now(),sucursal:suc,fecha,tipo:curTipo(),evaluador,encargado,resultados};
  DB.push(a);save(DB);cloudSave(a);
+ initNueva(); // deja el formulario limpio para no guardar dos veces lo mismo
  postSave(a.id,suc);
 });
 function postSave(auditId,suc){
