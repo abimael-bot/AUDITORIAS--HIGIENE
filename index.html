@@ -1084,9 +1084,9 @@ function renderRubroBars(rubroAvg){
 /* ============ CALENDARIO DE AUDITORÍAS ============
    Para agregar un mes: copiar el bloque y cambiar las visitas. v = {día: [[sucursal, persona], ...]} */
 const CAL_PERSONAS={
- Angie:{nombre:'Angie',re:/\bang(ie|y|elica|eles)\b/},
- Marlen:{nombre:'Marlen',re:/\bmarl[ei]n[ei]?\b/},
- Alberto:{nombre:'Alberto Alvarado',re:/\balbert(o)?\b/}
+ Angie:{nombre:'Angie',tipo:'higiene',re:/\bang(ie|y|elica|eles)\b/},
+ Marlen:{nombre:'Marlen',tipo:'higiene',re:/\bmarl[ei]n[ei]?\b/},
+ Alberto:{nombre:'Alberto Alvarado',tipo:'cocina',re:/\balbert(o)?\b/}
 };
 const CALENDARIOS={
  '2027-01':{titulo:'Enero 2027',oficina:[5,12,19,26],v:{
@@ -1109,24 +1109,23 @@ const CALENDARIOS={
 };
 const CAL_EST={ok:{ic:'✓',lab:'Realizada',pl:'realizadas'},pend:{ic:'⏳',lab:'Pendiente',pl:'pendientes'},no:{ic:'✕',lab:'No realizada',pl:'no realizadas'},prog:{ic:'•',lab:'Programada',pl:'programadas'}};
 const calNorm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-const calEsc=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const calDias=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
 const calLunes=f=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return isoLocal(d);};
 /* Empata cada visita con una auditoría guardada (una auditoría cuenta para una sola visita):
-   1) misma sucursal, persona y día; 2) misma sucursal y persona, adelantada en la misma semana o atrasada hasta antes de su siguiente visita;
-   3) misma sucursal y día, hecha por alguien más. Sin auditoría: pendiente hasta el domingo de esa semana y después no realizada. */
+   Solo cuenta si la hizo la persona asignada y es de su tipo (Alberto = cocina; Angie y Marlen = higiene).
+   1) mismo día; 2) adelantada en la misma semana o atrasada hasta antes de su siguiente visita a esa sucursal.
+   Sin auditoría: pendiente el día que toca y no realizada desde el día siguiente. */
 function calEstado(mes,audits,hoy){
  const slots=[]; Object.entries(CALENDARIOS[mes].v).forEach(([d,vs])=>vs.forEach(([suc,per])=>slots.push({fecha:mes+'-'+String(d).padStart(2,'0'),suc,per,a:null})));
  slots.sort((p,q)=>p.fecha.localeCompare(q.fecha));
  const vistas=new Set(), libres=audits.filter(a=>{const k=a.sucursal+'|'+a.fecha+'|'+calNorm(a.evaluador);if(vistas.has(k))return false;vistas.add(k);return true;}).sort((p,q)=>p.fecha.localeCompare(q.fecha));
- const es=(a,s)=>CAL_PERSONAS[s.per].re.test(calNorm(a.evaluador));
+ const es=(a,s)=>CAL_PERSONAS[s.per].re.test(calNorm(a.evaluador))&&grpOf(a.tipo)===CAL_PERSONAS[s.per].tipo;
  const tomar=(s,f)=>{if(s.a)return;const i=libres.findIndex(a=>a.sucursal===s.suc&&f(a));if(i>=0)s.a=libres.splice(i,1)[0];};
  slots.forEach(s=>tomar(s,a=>es(a,s)&&a.fecha===s.fecha));
  slots.forEach(s=>{const sig=slots.find(x=>x.suc===s.suc&&x.per===s.per&&x.fecha>s.fecha);
    const fin=sig?calLunes(sig.fecha):'9999';
    tomar(s,a=>es(a,s)&&a.fecha>=calLunes(s.fecha)&&(a.fecha<fin||a.fecha<=s.fecha)&&calDias(s.fecha,a.fecha)<=21);});
- slots.forEach(s=>tomar(s,a=>a.fecha===s.fecha));
- slots.forEach(s=>{s.est=s.a?'ok':s.fecha>hoy?'prog':calLunes(hoy)===calLunes(s.fecha)?'pend':'no';});
+ slots.forEach(s=>{s.est=s.a?'ok':s.fecha>hoy?'prog':s.fecha===hoy?'pend':'no';});
  return slots;
 }
 let calMes=null, calSlots=[];
@@ -1141,10 +1140,9 @@ function renderCal(){
  const slotHTML=s=>{const i=calSlots.indexOf(s), E=CAL_EST[s.est]; let det=E.lab, extra='';
    if(s.a){const sc=scoreAudit(s.a);det='Realizada · '+sc.pct+'%';
      if(s.a.fecha!==s.fecha)extra=(s.a.fecha>s.fecha?'Con atraso, el ':'Adelantada, el ')+fmt(s.a.fecha);
-     if(!CAL_PERSONAS[s.per].re.test(calNorm(s.a.evaluador)))extra+=(extra?' · ':'')+'La hizo '+calEsc(s.a.evaluador||'—');
-     if(s.a.tipo==='cocina')extra+=(extra?' · ':'')+'Cocina';}
-   else if(s.fecha===hoy)det='Pendiente · toca hoy';
-   return `<button type="button" class="slot ${s.est}" data-cal="${i}" title="${s.a?'Ver el reporte':'Iniciar esta auditoría'}"><b>${s.suc}</b><span>${s.per}</span><span class="es">${E.ic} ${det}</span>${extra?`<span>${extra}</span>`:''}</button>`;};
+}
+   else if(s.est==='pend')det='Pendiente · toca hoy';
+   return `<button type="button" class="slot ${s.est}" data-cal="${i}" title="${s.a?'Ver el reporte':'Iniciar esta auditoría'}"><b>${s.suc}</b><span>${s.per}${CAL_PERSONAS[s.per].tipo==='cocina'?' · cocina':''}</span><span class="es">${E.ic} ${det}</span>${extra?`<span>${extra}</span>`:''}</button>`;};
  let cells='', first=true;
  for(let d=1;d<=ult;d++){
    const dow=new Date(y,m-1,d).getDay(); if(dow===0||dow===6)continue;
@@ -1158,7 +1156,7 @@ function renderCal(){
    <div class="calsum"><span class="cst ok">✓ ${n('ok')} de ${ver.length} realizadas</span>${['pend','no','prog'].map(k=>`<span class="cst ${k}">${CAL_EST[k].ic} ${n(k)} ${CAL_EST[k].pl}</span>`).join('')}</div></div>
   <div class="calgrid">${['Lunes','Martes','Miércoles','Jueves','Viernes'].map(d=>`<div class="caldow">${d}</div>`).join('')}${cells}</div>
   <div class="calper">${pers}</div>
-  <p class="calnote">Toca una visita sin hacer para iniciar su auditoría; toca una realizada para ver su reporte. Una visita queda pendiente hasta el domingo de su semana y después pasa a no realizada. Si se hace más tarde, cambia a realizada con atraso.</p>`;
+  <p class="calnote">Toca una visita sin hacer para iniciar su auditoría; toca una realizada para ver su reporte. Una visita queda pendiente el día que toca y al día siguiente pasa a no realizada; si se hace después, cambia a realizada con atraso. Solo cuenta la auditoría de la persona asignada: Alberto con las de cocina, Angie y Marlen con las de higiene.</p>`;
  const ms=document.getElementById('calMesSel'); if(ms)ms.addEventListener('change',e=>{calMes=e.target.value;renderCal();});
  box.querySelectorAll('[data-cal]').forEach(b=>b.addEventListener('click',()=>{const s=calSlots[+b.dataset.cal];if(s.a)openReport(s.a.id);else calIniciar(s);}));
 }
@@ -1166,6 +1164,7 @@ function calIniciar(s){
  if(Object.keys(draft).length&&!confirm('Tienes una auditoría sin guardar. ¿Descartarla y empezar la de '+s.suc+'?')){switchView('nueva');return;}
  initNueva();
  const sel=document.getElementById('f-suc'); sel.value=s.suc; sel.dispatchEvent(new Event('change'));
+ if(CAL_PERSONAS[s.per].tipo==='cocina'){const t=document.getElementById('f-tipo');t.value='cocina';t.dispatchEvent(new Event('change'));}
  document.getElementById('f-eval').value=CAL_PERSONAS[s.per].nombre;
  switchView('nueva');
 }
